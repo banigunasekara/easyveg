@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyVeg | Purchase Planning Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+    <div class="bg-white border-b border-slate-200 p-6 no-print">
+        <div class="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
+            <div>
+                <h1 class="text-3xl font-black text-emerald-900 tracking-tight">Purchase Planning</h1>
+                <p class="text-emerald-600 font-bold text-xs uppercase tracking-widest">EasyVeg Inventory Intelligence</p>
+            </div>
+
+            <div class="flex items-center gap-3 bg-slate-100 p-2 rounded-2xl border border-slate-200">
+                <div class="flex flex-col px-2">
+                    <label class="text-[9px] font-bold text-slate-400 uppercase">Start Date</label>
+                    <input type="date" id="startDate" class="bg-transparent border-none focus:ring-0 text-sm font-bold text-slate-700">
+                </div>
+                <div class="w-px h-8 bg-slate-300"></div>
+                <div class="flex flex-col px-2">
+                    <label class="text-[9px] font-bold text-slate-400 uppercase">End Date</label>
+                    <input type="date" id="endDate" class="bg-transparent border-none focus:ring-0 text-sm font-bold text-slate-700">
+                </div>
+                <button onclick="generatePlan()" class="bg-emerald-600 text-white px-6 py-3 rounded-xl font-bold hover:bg-emerald-700 shadow-lg shadow-emerald-200 transition-all active:scale-95">
+                    Generate
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <main class="max-w-6xl mx-auto p-6">
+        <div id="summaryCards" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 hidden">
+            <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                <p class="text-slate-400 font-bold text-xs uppercase">Total Items to Buy</p>
+                <h3 id="statTotalItems" class="text-3xl font-black text-slate-800">0</h3>
+            </div>
+            <div class="bg-emerald-50 p-6 rounded-3xl border border-emerald-100">
+                <p class="text-emerald-600 font-bold text-xs uppercase">Total Order Weight</p>
+                <h3 id="statNetWeight" class="text-3xl font-black text-emerald-700">0 kg</h3>
+            </div>
+            <div class="bg-amber-50 p-6 rounded-3xl border border-amber-100">
+                <p class="text-amber-600 font-bold text-xs uppercase">Purchasing Weight (Inc. Buffer)</p>
+                <h3 id="statGrossWeight" class="text-3xl font-black text-amber-700">0 kg</h3>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-[2.5rem] shadow-xl border border-slate-100 overflow-hidden">
+            <table class="w-full text-left border-collapse">
+                <thead>
+                    <tr class="bg-slate-900 text-white text-[11px] uppercase tracking-widest">
+                        <th class="p-6">Item Description</th>
+                        <th class="p-6 text-center">Net Order</th>
+                        <th class="p-6 text-center">Wastage / Buffer %</th>
+                        <th class="p-6 text-right">Final Quantity to Buy</th>
+                    </tr>
+                </thead>
+                <tbody id="planningTable" class="divide-y divide-slate-50">
+                    <tr>
+                        <td colspan="4" class="p-20 text-center">
+                            <div class="flex flex-col items-center opacity-20">
+                                <i class="fa-solid fa-calendar-days text-6xl mb-4"></i>
+                                <p class="font-bold">Select a date range to calculate requirements</p>
+                            </div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div id="actionButtons" class="mt-8 flex justify-end gap-4 hidden">
+            <button onclick="downloadPDF()" class="bg-white border-2 border-slate-200 text-slate-700 px-8 py-4 rounded-2xl font-black hover:bg-slate-50 transition-all flex items-center gap-3">
+                <i class="fa-solid fa-file-pdf text-red-500 text-xl"></i> Download PDF Report
+            </button>
+            <button onclick="shareWhatsApp()" class="bg-[#25D366] text-white px-8 py-4 rounded-2xl font-black shadow-xl shadow-green-100 hover:bg-emerald-600 transition-all flex items-center gap-3">
+                <i class="fa-brands fa-whatsapp text-xl"></i> Send to Purchaser
+            </button>
+        </div>
+    </main>
+
+    <script type="module">
+        import { db } from './config.js';
+        import { collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        let planItems = [];
+
+        window.generatePlan = async () => {
+            const start = document.getElementById('startDate').value;
+            const end = document.getElementById('endDate').value;
+            if(!start || !end) return alert("කරුණාකර දින වකවානු තෝරන්න!");
+
+            const tableBody = document.getElementById('planningTable');
+            tableBody.innerHTML = `<tr><td colspan="4" class="p-20 text-center"><div class="animate-spin h-10 w-10 border-4 border-emerald-500 border-t-transparent rounded-full mx-auto"></div></td></tr>`;
+
+            try {
+                const q = query(collection(db, "orders"), where("date", ">=", start), where("date", "<=", end));
+                const querySnapshot = await getDocs(q);
+                
+                let aggregation = {};
+
+                querySnapshot.forEach((doc) => {
+                    const order = doc.data();
+                    order.items.forEach(item => {
+                        const id = item.nameEn;
+                        if (!aggregation[id]) {
+                            aggregation[id] = {
+                                nameEn: id,
+                                nameSi: item.nameSi || id,
+                                netQty: 0,
+                                buffer: 15 // Default 15% wastage
+                            };
+                        }
+                        aggregation[id].netQty += parseFloat(item.qty);
+                    });
+                });
+
+                planItems = Object.values(aggregation);
+                renderTable();
+                updateStats();
+                document.getElementById('summaryCards').classList.remove('hidden');
+                document.getElementById('actionButtons').classList.remove('hidden');
+
+            } catch (err) {
+                console.error(err);
+                alert("දත්ත ලබා ගැනීමේදී ගැටලුවක් ඇති විය.");
+            }
+        };
+
+        function renderTable() {
+            const tableBody = document.getElementById('planningTable');
+            tableBody.innerHTML = "";
+
+            planItems.forEach((item, index) => {
+                const gross = (item.netQty * (1 + (item.buffer / 100))).toFixed(2);
+                const row = document.createElement('tr');
+                row.className = "hover:bg-slate-50 transition";
+                row.innerHTML = `
+                    <td class="p-6">
+                        <p class="font-black text-slate-800 text-lg">${item.nameSi}</p>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">${item.nameEn}</p>
+                    </td>
+                    <td class="p-6 text-center font-bold text-slate-500 text-lg">
+                        ${item.netQty} <span class="text-xs">kg/units</span>
+                    </td>
+                    <td class="p-6 text-center">
+                        <div class="flex items-center justify-center gap-2">
+                            <input type="number" value="${item.buffer}" 
+                                onchange="updateBuffer(${index}, this.value)"
+                                class="w-20 bg-emerald-50 border-2 border-emerald-100 rounded-xl p-2 text-center font-black text-emerald-700 focus:border-emerald-500 focus:ring-0">
+                            <span class="font-bold text-emerald-300">%</span>
+                        </div>
+                    </td>
+                    <td class="p-6 text-right font-black text-2xl text-emerald-600">
+                        ${gross}
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        window.updateBuffer = (index, newVal) => {
+            planItems[index].buffer = parseFloat(newVal) || 0;
+            renderTable();
+            updateStats();
+        };
+
+        function updateStats() {
+            const net = planItems.reduce((acc, curr) => acc + curr.netQty, 0);
+            const gross = planItems.reduce((acc, curr) => acc + (curr.netQty * (1 + (curr.buffer / 100))), 0);
+            
+            document.getElementById('statTotalItems').innerText = planItems.length;
+            document.getElementById('statNetWeight').innerText = net.toFixed(2) + " kg";
+            document.getElementById('statGrossWeight').innerText = gross.toFixed(2) + " kg";
+        }
+
+        window.downloadPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            // Styling
+            doc.setFillColor(21, 128, 61);
+            doc.rect(0, 0, 210, 40, 'F');
+            
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(22);
+            doc.setFont(undefined, 'bold');
+            doc.text("EASYVEG PURCHASE PLAN", 14, 25);
+
+            doc.setTextColor(50, 50, 50);
+            doc.setFontSize(10);
+            doc.text(`DATE RANGE: ${document.getElementById('startDate').value} TO ${document.getElementById('endDate').value}`, 14, 50);
+            doc.text(`GENERATED: ${new Date().toLocaleString()}`, 14, 56);
+
+            const tableData = planItems.map(i => [
+                i.nameEn + "\n" + (i.nameSi || ""),
+                i.netQty + " kg",
+                i.buffer + "%",
+                (i.netQty * (1 + (i.buffer / 100))).toFixed(2) + " kg"
+            ]);
+
+            doc.autoTable({
+                startY: 65,
+                head: [['ITEM NAME', 'ORDERED QTY', 'WASTAGE %', 'FINAL TO BUY']],
+                body: tableData,
+                theme: 'grid',
+                headStyles: { fillColor: [15, 23, 42], fontSize: 10, halign: 'center' },
+                styles: { fontSize: 9, cellPadding: 5 },
+                columnStyles: {
+                    3: { halign: 'right', fontStyle: 'bold' }
+                }
+            });
+
+            doc.save(`EasyVeg_Plan_${document.getElementById('startDate').value}.pdf`);
+        };
+
+        window.shareWhatsApp = () => {
+            let msg = `*🟢 EASYVEG PURCHASE PLAN*%0A`;
+            msg += `Range: ${document.getElementById('startDate').value} to ${document.getElementById('endDate').value}%0A%0A`;
+            
+            planItems.forEach(i => {
+                const final = (i.netQty * (1 + (i.buffer / 100))).toFixed(2);
+                msg += `• *${i.nameSi}*: Buy *${final} kg* (Ref: ${i.netQty}kg + ${i.buffer}%)%0A`;
+            });
+
+            window.open(`https://wa.me/?text=${msg}`);
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyVeg | Finance & Insights</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        #reportsApp { display: none; }
+        .stat-card:hover { transform: translateY(-5px); transition: 0.3s; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+
+    <div id="authLoader" class="fixed inset-0 bg-emerald-900 flex items-center justify-center z-[100]">
+        <div class="text-center text-white font-bold">
+            <div class="animate-spin rounded-full h-12 w-12 border-t-4 border-emerald-400 mx-auto mb-4"></div>
+            <p>Accessing Financial Records...</p>
+        </div>
+    </div>
+
+    <div id="reportsApp" class="flex flex-col md:flex-row min-h-screen">
+        <aside class="w-full md:w-64 bg-slate-900 text-white p-6">
+            <h1 class="text-xl font-black text-emerald-400 mb-10 tracking-tighter">EasyVeg FINANCE</h1>
+            <nav class="space-y-4">
+                <a href="admin.html" class="block p-4 rounded-2xl hover:bg-slate-800 transition"><i class="fa-solid fa-list-check mr-3"></i> Orders</a>
+                <a href="inventory.html" class="block p-4 rounded-2xl hover:bg-slate-800 transition"><i class="fa-solid fa-carrot mr-3"></i> Inventory</a>
+                <a href="#" class="block p-4 rounded-2xl bg-emerald-600 font-bold"><i class="fa-solid fa-chart-pie mr-3"></i> Reports</a>
+            </nav>
+        </aside>
+
+        <main class="flex-grow p-6 md:p-10">
+            <header class="mb-10 flex justify-between items-center">
+                <h2 class="text-3xl font-black text-slate-900">Performance Overview</h2>
+                <button onclick="window.print()" class="bg-white px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold hover:bg-slate-50 shadow-sm">
+                    <i class="fa-solid fa-print mr-2"></i> Print Report
+                </button>
+            </header>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-10">
+                <div class="stat-card bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Revenue</p>
+                    <h3 id="revTotal" class="text-2xl font-black text-emerald-600">Rs. 0</h3>
+                </div>
+                <div class="stat-card bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Avg. Order Value</p>
+                    <h3 id="revAvg" class="text-2xl font-black text-blue-600">Rs. 0</h3>
+                </div>
+                <div class="stat-card bg-white p-6 rounded-[2rem] border border-slate-100 shadow-sm">
+                    <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Total Orders</p>
+                    <h3 id="revOrders" class="text-2xl font-black text-slate-800">0</h3>
+                </div>
+                <div class="stat-card bg-emerald-900 p-6 rounded-[2rem] shadow-lg text-white">
+                    <p class="text-[10px] font-black text-emerald-400 uppercase tracking-widest mb-1">Est. Net Profit (15%)</p>
+                    <h3 id="revProfit" class="text-2xl font-black">Rs. 0</h3>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-10">
+                <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100">
+                    <h4 class="font-bold text-slate-800 text-xs uppercase tracking-widest mb-6">Sales Trend</h4>
+                    <canvas id="salesChart"></canvas>
+                </div>
+                <div class="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100">
+                    <h4 class="font-bold text-slate-800 text-xs uppercase tracking-widest mb-6">Popular Categories</h4>
+                    <canvas id="categoryChart"></canvas>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC4i9ifgAmLTgqhLVV7CT0k55nmHpoycp8",
+            authDomain: "easyveg-official.firebaseapp.com",
+            projectId: "easyveg-official",
+            storageBucket: "easyveg-official.firebasestorage.app",
+            messagingSenderId: "109831815266",
+            appId: "1:109831815266:web:060a6aad37dec4debcd13b"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // Security Restriction
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                document.getElementById('authLoader').classList.add('hidden');
+                document.getElementById('reportsApp').style.display = 'flex';
+                calculateFinance();
+            } else {
+                window.location.href = "admin.html";
+            }
+        });
+
+        async function calculateFinance() {
+            const snap = await getDocs(collection(db, "orders"));
+            let total = 0;
+            let count = 0;
+
+            snap.forEach(d => {
+                const o = d.data();
+                const price = parseFloat(o.total.replace('Rs. ', '').replace(',', '')) || 0;
+                total += price;
+                count++;
+            });
+
+            document.getElementById('revTotal').innerText = `Rs. ${total.toLocaleString()}`;
+            document.getElementById('revOrders').innerText = count;
+            document.getElementById('revAvg').innerText = `Rs. ${count > 0 ? Math.round(total/count).toLocaleString() : 0}`;
+            document.getElementById('revProfit').innerText = `Rs. ${Math.round(total * 0.15).toLocaleString()}`; // 15% Estimated Profit
+
+            renderCharts();
+        }
+
+        function renderCharts() {
+            // Line Chart for Sales
+            new Chart(document.getElementById('salesChart'), {
+                type: 'line',
+                data: {
+                    labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'],
+                    datasets: [{
+                        label: 'Sales Revenue',
+                        data: [45000, 52000, 48000, 70000, 65000, 85000],
+                        borderColor: '#10b981',
+                        tension: 0.4
+                    }]
+                }
+            });
+
+            // Doughnut Chart for Categories
+            new Chart(document.getElementById('categoryChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: ['Vegetables', 'Fruits', 'Greens'],
+                    datasets: [{
+                        data: [60, 25, 15],
+                        backgroundColor: ['#065f46', '#10b981', '#a7f3d0']
+                    }]
+                }
+            });
+        }
+    </script>
+</body>
+</html>

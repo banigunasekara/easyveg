@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyVeg | Offline Excel/CSV to JSON Converter</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="p-6 md:p-12 flex flex-col items-center min-h-screen">
+
+    <div class="bg-white p-8 rounded-3xl shadow-lg w-full max-w-3xl border border-slate-200">
+        <div class="flex items-center gap-4 mb-6 pb-6 border-b border-slate-100">
+            <div class="bg-emerald-600 text-white p-3 rounded-xl text-2xl">🔄</div>
+            <div>
+                <h1 class="text-2xl font-black text-slate-800 tracking-tight">EasyVeg Data Converter</h1>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-widest mt-1">Offline CSV to JSON Tool</p>
+            </div>
+        </div>
+
+        <div class="mb-8 bg-blue-50 p-4 rounded-xl border border-blue-100 text-sm text-blue-800">
+            <h3 class="font-bold mb-2">භාවිතා කරන ආකාරය (How to use):</h3>
+            <ol class="list-decimal ml-5 space-y-1">
+                <li>ඔබගේ Excel Sheet එකෙහි පළමු පේළිය (Headings) ලෙස පහත නම් හරියටම යොදන්න: <br>
+                    <code class="bg-white px-2 py-0.5 rounded text-blue-600 font-bold border">nameEn, nameSi, cost, price, weight, image</code>
+                </li>
+                <li>Excel එක "Save As" ගොස් <b>CSV (Comma delimited) (*.csv)</b> ලෙස Save කරගන්න.</li>
+                <li>එම CSV ගොනුව පහතින් තෝරන්න (Choose File).</li>
+                <li>ලැබෙන JSON කේතය Copy කරගෙන EasyVeg පද්ධතියේ Bulk Upload එකට Paste කරන්න.</li>
+            </ol>
+        </div>
+
+        <div class="mb-6">
+            <label class="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Upload your CSV File here:</label>
+            <input type="file" id="csvFileInput" accept=".csv" class="block w-full text-sm text-slate-500 file:mr-4 file:py-3 file:px-6 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 cursor-pointer border border-slate-200 rounded-xl p-2">
+        </div>
+
+        <div class="relative">
+            <label class="block text-xs font-black text-slate-500 uppercase tracking-widest mb-2">Generated JSON Output:</label>
+            <textarea id="jsonOutput" class="w-full h-64 p-4 bg-slate-900 text-emerald-400 font-mono text-xs rounded-2xl outline-none" readonly placeholder="Your JSON will appear here..."></textarea>
+            
+            <button onclick="copyJson()" id="copyBtn" class="absolute top-8 right-4 bg-white/10 hover:bg-white/20 text-white border border-white/20 px-4 py-2 rounded-lg text-xs font-bold transition">
+                Copy JSON
+            </button>
+        </div>
+    </div>
+
+    <script>
+        document.getElementById('csvFileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const csvData = event.target.result;
+                convertCsvToJson(csvData);
+            };
+            reader.readAsText(file);
+        });
+
+        function convertCsvToJson(csvText) {
+            try {
+                // රේඛා (Lines) වලට වෙන් කිරීම
+                const lines = csvText.split('\n').map(line => line.trim()).filter(line => line);
+                if (lines.length < 2) {
+                    alert("දත්ත නොමැත! (CSV file seems empty or invalid)");
+                    return;
+                }
+
+                // Headings ලබා ගැනීම සහ පිරිසිදු කිරීම
+                const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+                const result = [];
+
+                // දත්ත කියවීම
+                for (let i = 1; i < lines.length; i++) {
+                    // කොමා (Commas) වලින් වෙන් කිරීම (Quotes ඇතුළත ඇති කොමා මඟහැරීම සඳහා Regex එකක්)
+                    const currentLine = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(',');
+                    
+                    if (currentLine.length === 0) continue;
+
+                    let obj = {};
+                    let hasData = false;
+
+                    headers.forEach((header, index) => {
+                        let value = currentLine[index] ? currentLine[index].trim() : "";
+                        // Quotes ඉවත් කිරීම
+                        value = value.replace(/^"|"$/g, '').trim();
+
+                        if (header === "cost" || header === "price") {
+                            obj[header] = Number(value) || 0; // ඉලක්කම් බවට හැරවීම
+                        } else if (header === "image") {
+                            obj[header] = value ? value : "https://placehold.co/400?text=No+Image"; // පින්තූරයක් නැත්නම් Default එක දැමීම
+                        } else {
+                            obj[header] = value;
+                        }
+
+                        if(value) hasData = true;
+                    });
+
+                    if(hasData) result.push(obj);
+                }
+
+                // JSON බවට හරවා Textarea එකට දැමීම
+                const jsonString = JSON.stringify(result, null, 2);
+                document.getElementById('jsonOutput').value = jsonString;
+
+            } catch (error) {
+                console.error("Error parsing CSV:", error);
+                alert("CSV ගොනුව කියවීමේදී දෝෂයක් මතු විය. කරුණාකර දත්ත පරීක්ෂා කරන්න.");
+            }
+        }
+
+        function copyJson() {
+            const output = document.getElementById('jsonOutput');
+            if (!output.value) {
+                alert("පිටපත් කිරීමට දත්ත නොමැත! (Nothing to copy)");
+                return;
+            }
+            output.select();
+            document.execCommand('copy');
+            
+            const btn = document.getElementById('copyBtn');
+            btn.innerText = "Copied! ✓";
+            btn.classList.add("bg-emerald-500", "border-emerald-500");
+            
+            setTimeout(() => {
+                btn.innerText = "Copy JSON";
+                btn.classList.remove("bg-emerald-500", "border-emerald-500");
+            }, 2000);
+        }
+    </script>
+</body>
+</html>

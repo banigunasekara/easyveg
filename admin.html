@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EasyVeg | Central Admin Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        #adminApp { display: none; }
+        .nav-link.active { background-color: #065f46; border-left: 4px solid #10b981; color: white; }
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+
+    <div id="loading" class="fixed inset-0 z-[200] bg-white flex items-center justify-center">
+        <div class="animate-spin rounded-full h-12 w-12 border-t-4 border-emerald-600"></div>
+    </div>
+
+    <div id="loginOverlay" class="fixed inset-0 z-[100] bg-emerald-950 flex items-center justify-center p-6">
+        <div class="bg-white p-8 rounded-[2.5rem] shadow-2xl w-full max-w-md text-center">
+            <h2 class="text-2xl font-black text-slate-800 mb-6 font-si">Admin Login</h2>
+            <input type="password" id="adminPass" placeholder="මුරපදය ඇතුළත් කරන්න" class="w-full p-4 bg-slate-100 rounded-2xl mb-4 border-none text-center font-bold">
+            <button onclick="checkAuth()" class="w-full bg-emerald-600 text-white p-4 rounded-2xl font-black hover:bg-emerald-700 transition uppercase tracking-widest">Login</button>
+        </div>
+    </div>
+
+    <div id="adminApp" class="flex flex-col md:flex-row min-h-screen">
+        
+        <aside class="w-full md:w-72 bg-emerald-900 text-emerald-100 p-6 flex flex-col gap-2">
+            <div class="mb-10 text-center">
+                <h1 class="text-2xl font-black text-white italic">EasyVeg</h1>
+                <p class="text-[10px] uppercase font-bold tracking-[0.2em] opacity-50">Admin Console</p>
+            </div>
+
+            <nav class="flex-1 space-y-1">
+                <button onclick="showSection('reminders')" id="btn-reminders" class="nav-link w-full flex items-center gap-3 p-4 rounded-2xl text-sm font-bold transition-all active">
+                    <i class="fa-solid fa-bell"></i> Reminders
+                </button>
+                <button onclick="showSection('planning')" id="btn-planning" class="nav-link w-full flex items-center gap-3 p-4 rounded-2xl text-sm font-bold transition-all">
+                    <i class="fa-solid fa-cart-shopping"></i> Purchase Plan
+                </button>
+                <a href="inventory.html" class="flex items-center gap-3 p-4 rounded-2xl text-sm font-bold hover:bg-emerald-800 transition-all">
+                    <i class="fa-solid fa-boxes-stacked"></i> Inventory
+                </a>
+                <a href="finance.html" class="flex items-center gap-3 p-4 rounded-2xl text-sm font-bold hover:bg-emerald-800 transition-all">
+                    <i class="fa-solid fa-chart-line"></i> Finance
+                </a>
+            </nav>
+
+            <button onclick="location.reload()" class="mt-auto p-4 bg-emerald-800/50 rounded-2xl text-xs font-bold hover:bg-red-500 hover:text-white transition">
+                <i class="fa-solid fa-right-from-bracket mr-2"></i> LOGOUT
+            </button>
+        </aside>
+
+        <main class="flex-1 p-6 md:p-12 overflow-y-auto">
+            
+            <div id="section-reminders" class="admin-section">
+                <div class="mb-8">
+                    <h2 class="text-3xl font-black text-slate-800 leading-tight">Customer Reminders</h2>
+                    <p class="text-slate-500 font-medium">නැවත ඇණවුම් මතක් කිරීම් (Based on last order date)</p>
+                </div>
+                <div id="remindersGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    </div>
+            </div>
+
+            <div id="section-planning" class="admin-section hidden">
+                <div class="flex flex-col md:flex-row justify-between items-end mb-8 gap-4">
+                    <div>
+                        <h2 class="text-3xl font-black text-slate-800 leading-tight">Purchase Planning</h2>
+                        <p class="text-slate-500 font-medium italic">මිලදී ගත යුතු බඩු ලැයිස්තුව (Inc. Wastage %)</p>
+                    </div>
+                    <div class="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex items-center gap-3">
+                        <input type="date" id="startDate" class="text-xs font-bold bg-transparent border-none focus:ring-0">
+                        <span class="text-slate-300">to</span>
+                        <input type="date" id="endDate" class="text-xs font-bold bg-transparent border-none focus:ring-0">
+                        <button onclick="generatePlan()" class="bg-emerald-600 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-emerald-700 transition">GO</button>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-100">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-900 text-white text-[10px] uppercase tracking-widest">
+                                <th class="p-6">Item</th>
+                                <th class="p-6 text-center">Net Order</th>
+                                <th class="p-6 text-center">Wastage %</th>
+                                <th class="p-6 text-right">To Buy</th>
+                            </tr>
+                        </thead>
+                        <tbody id="planningTable" class="divide-y divide-slate-50">
+                            </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-6 flex justify-end gap-3 no-print">
+                    <button onclick="downloadPlanPDF()" class="bg-red-50 text-red-600 px-6 py-3 rounded-2xl font-bold hover:bg-red-100 transition flex items-center gap-2">
+                        <i class="fa-solid fa-file-pdf"></i> Download PDF
+                    </button>
+                    <button onclick="shareWhatsApp()" class="bg-[#25D366] text-white px-6 py-3 rounded-2xl font-bold hover:scale-105 transition flex items-center gap-2 shadow-lg shadow-green-100">
+                        <i class="fa-brands fa-whatsapp"></i> Share WhatsApp
+                    </button>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <script type="module">
+        import { db, APP_CONFIG } from './config.js';
+        import { collection, query, where, getDocs, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        let planItems = [];
+
+        // --- AUTH LOGIC ---
+        window.checkAuth = () => {
+            const pass = document.getElementById('adminPass').value;
+            if(pass === "admin123") { // ඔබගේ config එකේ ඇති password එක භාවිතා කරන්න
+                document.getElementById('loginOverlay').style.display = 'none';
+                document.getElementById('adminApp').style.display = 'flex';
+                loadReminders();
+            } else {
+                alert("වැරදි මුරපදයක්!");
+            }
+        };
+
+        // --- NAVIGATION ---
+        window.showSection = (sectionName) => {
+            document.querySelectorAll('.admin-section').forEach(s => s.classList.add('hidden'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            
+            document.getElementById(`section-${sectionName}`).classList.remove('hidden');
+            document.getElementById(`btn-${sectionName}`).classList.add('active');
+        };
+
+        // --- REMINDERS LOGIC ---
+        async function loadReminders() {
+            const grid = document.getElementById('remindersGrid');
+            grid.innerHTML = `<p class="col-span-full text-center py-10 opacity-50 font-bold">ගනුදෙනුකරුවන් ලැයිස්තුව පරීක්ෂා කරමින්...</p>`;
+            
+            try {
+                const q = query(collection(db, "orders"), orderBy("date", "desc"));
+                const querySnapshot = await getDocs(q);
+                let lastOrderMap = {};
+
+                querySnapshot.forEach(doc => {
+                    const data = doc.data();
+                    if(!lastOrderMap[data.phone]) {
+                        lastOrderMap[data.phone] = { name: data.customerName, date: data.date };
+                    }
+                });
+
+                grid.innerHTML = "";
+                for(let phone in lastOrderMap) {
+                    const lastDate = new Date(lastOrderMap[phone].date);
+                    const diffDays = Math.floor((new Date() - lastDate) / (1000 * 60 * 60 * 24));
+                    
+                    const card = document.createElement('div');
+                    card.className = "bg-white p-6 rounded-[2rem] shadow-sm border border-slate-100 flex justify-between items-center";
+                    card.innerHTML = `
+                        <div>
+                            <h4 class="font-black text-slate-800">${lastOrderMap[phone].name}</h4>
+                            <p class="text-xs text-slate-400 font-bold">Last: ${diffDays} days ago</p>
+                        </div>
+                        <button onclick="remindWhatsApp('${phone}', '${lastOrderMap[phone].name}')" class="bg-[#25D366] text-white p-4 rounded-2xl hover:bg-emerald-600 transition shadow-lg shadow-green-50">
+                            <i class="fa-brands fa-whatsapp text-xl"></i>
+                        </button>
+                    `;
+                    grid.appendChild(card);
+                }
+            } catch (e) { console.error(e); }
+        }
+
+        window.remindWhatsApp = (phone, name) => {
+            const msg = `Hi ${name}, EasyVeg වෙතින් පණිවිඩයක්! ඔබේ එළවළු අවසන් වීමට කාලය නේද? අලුත්ම තොගය ඇණවුම් කිරීමට පිවිසෙන්න: easyveg.com`;
+            window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`);
+        };
+
+        // --- PURCHASE PLANNING LOGIC ---
+        window.generatePlan = async () => {
+            const start = document.getElementById('startDate').value;
+            const end = document.getElementById('endDate').value;
+            if(!start || !end) return alert("කාල සීමාව තෝරන්න!");
+
+            const table = document.getElementById('planningTable');
+            table.innerHTML = `<tr><td colspan="4" class="p-10 text-center font-bold text-emerald-600 animate-pulse">Calculating...</td></tr>`;
+
+            try {
+                const q = query(collection(db, "orders"), where("date", ">=", start), where("date", "<=", end));
+                const snap = await getDocs(q);
+                let agg = {};
+
+                snap.forEach(doc => {
+                    doc.data().items.forEach(item => {
+                        const id = item.nameEn;
+                        if(!agg[id]) agg[id] = { nameEn: id, nameSi: item.nameSi || id, net: 0, buffer: 15 };
+                        agg[id].net += parseFloat(item.qty);
+                    });
+                });
+
+                planItems = Object.values(agg);
+                renderPlan();
+            } catch (e) { alert("Error!"); }
+        };
+
+        function renderPlan() {
+            const table = document.getElementById('planningTable');
+            table.innerHTML = "";
+            planItems.forEach((item, idx) => {
+                const total = (item.net * (1 + (item.buffer/100))).toFixed(2);
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="p-6"><span class="font-black text-slate-700">${item.nameSi}</span><br><span class="text-[9px] text-slate-300 font-bold uppercase">${item.nameEn}</span></td>
+                    <td class="p-6 text-center font-bold text-slate-400">${item.net}</td>
+                    <td class="p-6 text-center"><input type="number" value="${item.buffer}" onchange="updateRow(${idx}, this.value)" class="w-16 bg-slate-50 border-none rounded-lg p-1 text-center font-bold text-emerald-600"></td>
+                    <td class="p-6 text-right font-black text-emerald-700 text-lg">${total}</td>
+                `;
+                table.appendChild(tr);
+            });
+        }
+
+        window.updateRow = (idx, val) => {
+            planItems[idx].buffer = parseFloat(val) || 0;
+            renderPlan();
+        };
+
+        window.downloadPlanPDF = () => {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.setFontSize(20); doc.text("EasyVeg Purchase Plan", 14, 20);
+            doc.setFontSize(10); doc.text(`Date Range: ${document.getElementById('startDate').value} to ${document.getElementById('endDate').value}`, 14, 28);
+            
+            const data = planItems.map(i => [i.nameSi, i.net, i.buffer + "%", (i.net * (1 + (i.buffer/100))).toFixed(2)]);
+            doc.autoTable({ startY: 35, head: [['Item', 'Net', 'Wastage', 'Total To Buy']], body: data, theme: 'grid' });
+            doc.save("EasyVeg_Purchase_Plan.pdf");
+        };
+
+        window.shareWhatsApp = () => {
+            let msg = `*EasyVeg Purchase List*%0A`;
+            planItems.forEach(i => msg += `• ${i.nameSi}: *${(i.net * (1 + (i.buffer/100))).toFixed(2)}kg*%0A`);
+            window.open(`https://wa.me/?text=${msg}`);
+        };
+
+        // Initial Loader Hide
+        window.addEventListener('load', () => { document.getElementById('loading').style.display = 'none'; });
+    </script>
+</body>
+</html>
